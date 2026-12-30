@@ -6,8 +6,8 @@ Ask any assistant what UAE Corporate Tax is due on AED 600,000 of profit and it 
 number. Sometimes the number is right. It will not tell you which of those times it was, and it
 will not show you Cabinet Decision 116 of 2022 or Article 3(1)(b). The parts that are actually hard
 are the interactions: whether Small Business Relief is worth electing once you account for the
-losses you stop being able to relieve, whether the Article 30 interest cap bites or the AED
-12,000,000 safe harbour covers you, whether Annex III makes your hiring tool high-risk or Article
+losses you stop being able to relieve, whether the Article 30 interest limit bites,
+ whether Annex III makes your hiring tool high-risk or Article
 6(3) lets you out.
 
 This is an MCP server that computes those answers instead of recalling them.
@@ -25,6 +25,8 @@ eu_ai_act_classify  Regulation (EU) 2024/1689: risk class, the obligation set wi
 cbam_cost           Regulation (EU) 2023/956 as amended by 2025/2083: certificate cost for any
                     year of the 2026 to 2034 phase-in, all six Annex I sectors, origin carbon
                     price credited, and the same basket priced in every year to 2034.
+
+compliance_deadlines  Statutory filing dates from your own year end, with the article behind each.
 
 csrd_scope          Directive (EU) 2022/2464 as amended by 2025/794 and Omnibus I 2026/470:
                     whether CSRD applies, per financial year, with the size test and the
@@ -73,10 +75,9 @@ says they are outside Annex I rather than returning a zero. A zero reads as "com
 
 ## Checked, not asserted
 
-`npm test` runs 54 checks: 30 through the stdio server (`test/verify.js`) and 24 through the
-hosted HTTP transport (`test/http.js`, which drives `functions/mcp/rpc.js` directly, including the
-Article 30 cliff on both sides of it). Every expected figure was worked out by hand from the
-instrument and written down before the server was called:
+`npm test` runs 40 checks through the stdio server (`test/verify.js`). Some expected figures are worked
+by hand from the instrument. The UAE interest rule is checked against the FTA's own published examples,
+and the CBAM rule against the method in the Commission's Guidance No. 4:
 
 > Taxable Income of AED 600,000. The first AED 375,000 is at 0% under Cabinet Decision 116 of 2022,
 > and the excess AED 225,000 at 9% under Article 3(1)(b), so AED 20,250 is payable.
@@ -85,9 +86,21 @@ The same compute runs the free calculators at [bindler.co/apps](https://bindler.
 [Bindler API](https://bindler.co/api), where it is recalculated cell by cell against an independent
 replica before release.
 
+## Corrections, 30 December 2026
+
+Version 1.1.0 gave wrong answers in four cases. Please update if you installed it.
+
+- **CBAM cost** was far too low. Free allocation is a share of an EU benchmark, not of the goods' own
+  emissions, so `cbam_benchmark_tco2e_per_tonne` is now required (except for electricity).
+- **UAE Corporate Tax due dates** could be one to three days early for some year ends.
+- **UAE interest limit:** above AED 12,000,000 of net interest, the deduction is the higher of
+  AED 12,000,000 and 30% of EBITDA (Ministerial Decision 126 of 2023, Article 8(2)), not 30% alone.
+- **UAE free zone test:** some revenue, such as a Permanent Establishment's, is left out before the 5% is
+  taken. Use the new `revenue_excluded_from_de_minimis` argument.
+
 ## Where this stops
 
-These four tools answer one question each, for one period, one system, one basket, one company. They are the
+These tools answer one question each, for one period, one system, one basket, one company. They are the
 same free tier as the browser calculators at bindler.co, reaching a different surface.
 
 They do not do the job. The job is a return you can file, a register covering every AI system you

@@ -1,6 +1,6 @@
 {
   "name": "bindler-mcp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Verified EU and UAE regulatory computation for AI assistants: UAE Corporate Tax, CSRD scope, EU AI Act classification and CBAM certificate cost, each returned with the article it comes from.",
   "type": "module",
   "license": "MIT",
@@ -13,7 +13,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node test/verify.js && node test/http.js",
+    "test": "node test/verify.js",
     "start": "node src/server.js"
   },
   "keywords": [

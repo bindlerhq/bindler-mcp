@@ -47,20 +47,37 @@ const rs = await rpc([
   // Nothing ticked is Minimal risk, not prohibited: the default for the Article 5 question must
   // be "None" or every system classifies as banned.
   call("eu_ai_act_classify", { role: "Provider" }, 9),
-  // CBAM 2026: 60 t x 1.9 = 114.0 tCO2e; x 0.025 = 2.85 chargeable; x EUR 80 = EUR 228.00.
-  call("cbam_cost", { year: 2026, certificate_price_eur: 80, lines: [{ sector: "Iron and steel", tonnes: 60, embedded_tco2e_per_tonne: 1.9 }] }, 10),
-  // 2034 is the full rate, factor 1.0: 114.0 x 80 = EUR 9,120.00.
-  call("cbam_cost", { year: 2034, certificate_price_eur: 80, lines: [{ sector: "Iron and steel", tonnes: 60, embedded_tco2e_per_tonne: 1.9 }] }, 11),
+  // The old expected value here, EUR 228, was the same misreading as the code. Free allocation is a share
+  // of the EU BENCHMARK (Implementing Regulation (EU) 2025/2620; Commission CBAM Guidance No. 4).
+  // 60 x 1.9 = 114; free = 0.975 x 1.364 x 60 = 79.794; chargeable 34.206; x EUR 80 = EUR 2,736.48.
+  call("cbam_cost", { year: 2026, certificate_price_eur: 80, lines: [{ sector: "Iron and steel", tonnes: 60, embedded_tco2e_per_tonne: 1.9, cbam_benchmark_tco2e_per_tonne: 1.364 }] }, 10),
+  // 2034: no free allocation left, 114 x 80 = EUR 9,120.
+  call("cbam_cost", { year: 2034, certificate_price_eur: 80, lines: [{ sector: "Iron and steel", tonnes: 60, embedded_tco2e_per_tonne: 1.9, cbam_benchmark_tco2e_per_tonne: 1.364 }] }, 11),
+  // Commission Guidance No. 4, Figure 2-1: emissions 1.5, benchmark 1.1. 100 t in 2026: 150 - 107.25 = 42.75.
+  call("cbam_cost", { year: 2026, certificate_price_eur: 100, lines: [{ sector: "Iron and steel", tonnes: 100, embedded_tco2e_per_tonne: 1.5, cbam_benchmark_tco2e_per_tonne: 1.1 }] }, 15),
+  // Cleaner than the benchmark allows: nothing to surrender, never a negative.
+  call("cbam_cost", { year: 2026, certificate_price_eur: 80, lines: [{ sector: "Iron and steel", tonnes: 100, embedded_tco2e_per_tonne: 0.5, cbam_benchmark_tco2e_per_tonne: 1.364 }] }, 16),
+  call("cbam_cost", { year: 2026, certificate_price_eur: 80, lines: [{ sector: "Iron and steel", tonnes: 100, embedded_tco2e_per_tonne: 1.9 }] }, 17),
+  call("cbam_cost", { year: 2026, certificate_price_eur: 80, lines: [{ sector: "Electricity", tonnes: 100, embedded_tco2e_per_tonne: 0.4 }] }, 18),
   // The server must refuse to invent a market price, and refuse a year outside the phase-in.
   call("cbam_cost", { year: 2026, lines: [{ sector: "Cement", tonnes: 1, embedded_tco2e_per_tonne: 1 }] }, 12),
   call("cbam_cost", { year: 2025, certificate_price_eur: 80, lines: [{ sector: "Cement", tonnes: 1, embedded_tco2e_per_tonne: 1 }] }, 13),
   // Goods outside Annex I are not covered by CBAM, and saying so beats returning zero.
   call("cbam_cost", { year: 2026, certificate_price_eur: 80, lines: [{ sector: "Cotton t-shirts", tonnes: 1, embedded_tco2e_per_tonne: 1 }] }, 14),
+  // Month end to month end: a day-clamp answered 30 March for 30 June until 30 Dec 2026.
+  call("compliance_deadlines", { regime: "uae_ct", financial_year_end: "2026-06-30" }, 90),
+  call("compliance_deadlines", { regime: "uae_ct", financial_year_end: "2026-02-28" }, 91),
+  call("compliance_deadlines", { regime: "uae_ct", financial_year_end: "2026-05-31" }, 92),
+  call("compliance_deadlines", { regime: "uae_ct", financial_year_end: "2026-06-15" }, 93),
 ]);
 const by = Object.fromEntries(rs.map((r) => [r.id, r]));
 
 eq("server identifies itself", by[1].result.serverInfo.name, "bindler");
-eq("four tools are advertised", by[2].result.tools.length, 4);
+eq("30 June year end is due 31 March", body(by[90]).return_and_payment_due, "2027-03-31");
+eq("28 February year end is due 30 November", body(by[91]).return_and_payment_due, "2026-11-30");
+eq("31 May year end is due 28 February", body(by[92]).return_and_payment_due, "2027-02-28");
+eq("a mid-month period end keeps its day", body(by[93]).return_and_payment_due, "2027-03-15");
+eq("six tools are advertised", by[2].result.tools.length, 6);   // bindler_services joined them
 eq("every tool carries an input schema", by[2].result.tools.every((t) => t.inputSchema && t.inputSchema.type === "object"), true);
 
 eq("UAE CT on 600,000 with no election", body(by[3]).corporate_tax_payable, "AED 20,250");
@@ -78,10 +95,15 @@ eq("an Article 5 practice is prohibited", body(by[8]).classification, "PROHIBITE
 eq("prohibited carries the EUR 35m floor", body(by[8]).maximum_fine_eur, 35000000);
 eq("an unticked system is Minimal risk, not banned", body(by[9]).classification, "Minimal risk");
 
-eq("CBAM 2026 steel cost", body(by[10]).cost_eur, 228);
-eq("CBAM 2026 factor", body(by[10]).cbam_factor, 0.025);
-eq("CBAM whole certificates surrendered", body(by[10]).certificates_to_surrender, 3);
+eq("CBAM 2026 steel cost", body(by[10]).cost_eur, 2736.48);
+eq("CBAM matches the Commission's own figure", body(by[15]).chargeable_tco2e, 42.75);
+eq("CBAM below the benchmark costs nothing", body(by[16]).cost_eur, 0);
+eq("CBAM refuses to guess the benchmark", by[17].result.isError, true);
+eq("electricity has no free allocation", body(by[18]).cost_eur, 3200);
+eq("CBAM 2026 free share of the benchmark", body(by[10]).free_allocation_share_of_benchmark, 0.975);
+eq("CBAM whole certificates surrendered", body(by[10]).certificates_to_surrender, 35);
 eq("CBAM prices the same basket out to 2034", body(by[10]).same_basket_every_year.length, 9);
+eq("CBAM no longer sells its withdrawn workbook", "full_workbook" in body(by[10]), false);
 eq("CBAM 2034 full rate", body(by[11]).cost_eur, 9120);
 eq("refuses to invent the certificate price", by[12].result.isError, true);
 eq("rejects a year outside the phase-in", by[13].result.isError, true);
@@ -89,7 +111,7 @@ eq("names the Annex I sectors when given goods outside them", /Annex I/.test(by[
 
 // Every tool must point at the free tool it mirrors and the workbook that does the whole job,
 // because a figure with no next step is a fact given away rather than a customer met.
-for (const [id, label] of [[3, "UAE CT"], [7, "AI Act"], [10, "CBAM"]]) {
+for (const [id, label] of [[3, "UAE CT"], [7, "AI Act"]]) {
   const b = body(by[id]);
   eq(label + " names its free tool and its workbook",
     !!(b.free_calculator || b.free_classifier || b.free_estimator) && !!b.full_workbook, true);
@@ -103,7 +125,7 @@ for (const [id, label] of [[3, "UAE CT"], [7, "AI Act"], [10, "CBAM"]]) {
   const b = body(by[3]);
   eq("UAE CT names the book", /UAE Corporate Tax: The Computation/.test(b.book && b.book.title), true);
   eq("the book link is countable, not bare Gumroad",
-    b.book.url === "https://bindler.co/from-mcp/uae-corporate-tax-book", true);
+    b.book.url === "https://bindler.co/buy/mcp/uae-corporate-tax-book", true);   // /from-mcp/ was renamed when the buy-click instrument shipped
   eq("the book carries its price", b.book.price, "$6.99");
 }
 
