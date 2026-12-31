@@ -87,7 +87,10 @@ const TOOLS = [
         depreciation_and_amortisation: { type: "number" },
         interest_carried_forward: { type: "number" },
         is_bank_or_insurance: { type: "boolean", description: "Exempt from the Article 30 interest limitation." },
-        tax_losses_brought_forward: { type: "number" }, foreign_tax_credit: { type: "number" },
+        other_adjustments: { type: "number", description: "Other adjustments to Accounting Income in AED, positive to add and negative to deduct: unrealised gains or losses where the realisation basis is elected (Article 20(3)), transfer pricing (Article 34), Qualifying Group transfers (Article 26), Business Restructuring Relief (Article 27) and the transitional rules (Article 61). You work out the amount." },
+        tax_losses_brought_forward: { type: "number" }, foreign_source_income: { type: "number", description: "Foreign source income the credit relates to, in AED, net of its own expenditure. The credit is capped at the Corporate Tax due on this income (Article 47(2); FTA guide CTGFSI1, Example 10). Each source is capped separately, so with several sources cap each one first and leave this out." },
+        foreign_tax_credit: { type: "number", description: "Foreign tax paid on that income." },
+        rd_tax_credit: { type: "number", description: "R&D Tax Credit available in AED, this period and carried forward (Cabinet Decision No. 215 of 2025, Tax Periods commencing on or after 1 January 2026, pre-approval required). Used after the Foreign Tax Credit (Article 44(3)), non-refundable; the unused part is returned as a carry-forward." },
       },
       required: ["accounting_income"],
     },
@@ -277,10 +280,10 @@ function uaeCt(a) {
     elect: yn(a.elect_small_business_relief), nqr: n(a.non_qualifying_revenue), dmx: n(a.revenue_excluded_from_de_minimis), qi: n(a.qualifying_income),
     acc: n(a.accounting_income), div: n(a.exempt_dividends), part: n(a.participation_exemption_income),
     oex: n(a.other_exempt_income), ent: n(a.entertainment_expenditure), fines: n(a.fines_and_penalties),
-    don: n(a.non_qualifying_donations), dvo: 0, ctx: 0, vat: 0, ftx: 0, nb: 0, exx: 0,
+    don: n(a.non_qualifying_donations), dvo: 0, ctx: 0, vat: 0, ftx: 0, nb: 0, exx: 0, oth: n(a.other_adjustments),
     ie: n(a.interest_expenditure), ii: n(a.interest_income), da: n(a.depreciation_and_amortisation),
     icf: n(a.interest_carried_forward), bank: yn(a.is_bank_or_insurance),
-    loss: n(a.tax_losses_brought_forward), ftc: n(a.foreign_tax_credit),
+    loss: n(a.tax_losses_brought_forward), fsi: n(a.foreign_source_income), ftc: n(a.foreign_tax_credit), rdc: n(a.rd_tax_credit),
   };
   const r = ctCompute(i);
   // The counterfactual is the useful half: whether electing Small Business Relief is worth it is
@@ -303,6 +306,7 @@ function uaeCt(a) {
       note: "Article 30(1) limits the deduction for Net Interest Expenditure to 30% of EBITDA. Ministerial Decision 126 of 2023 sets the detail. Article 8(1): the limit does not apply up to AED 12,000,000 for a 12-month Tax Period. Article 8(2): above that, the HIGHER of AED 12,000,000 and 30% of EBITDA is deductible, so AED 12,000,000 is a floor and there is no cliff. Article 9(1): EBITDA starts from Taxable Income under Article 20, before this rule and Tax Loss relief, plus net interest and depreciation and amortisation, and is never below zero. Article 30(4) carries a disallowed amount forward ten Tax Periods. Banks, insurers and natural persons are outside the rule under Article 30(6). Corrected 30 December 2026: earlier answers used 30% alone above AED 12,000,000." },
     tax_losses: { relief_used: money(-r.lossRelief), carried_forward: money(r.lossCf),
       note: "Article 37(2): relief is capped at 75% of Taxable Income before relief." },
+    rd_tax_credit: { used: money(-r.rdc), carried_forward: money(r.rdCf) },
     computation: r.steps.map(([label, amount, article]) => ({ line: label, amount_aed: Math.round(amount * 100) / 100, article })),
     basis: "Federal Decree-Law 47 of 2022 and the Cabinet and Ministerial Decisions cited line by line. A computation, not tax advice.",
     free_calculator: SITE + "/apps/uae-corporate-tax/",

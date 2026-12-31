@@ -11,32 +11,38 @@ function ctCompute(i){
   const relief = eligible && yes(i.elect);
   const rows=[];
   const acc=i.acc, div=i.div, part=i.part, oex=i.oex;
-  const ent=0.5*i.ent, fines=i.fines, don=i.don, other=i.dvo+i.ctx+i.vat+i.ftx, nb=i.nb+i.exx;
+  const ent=0.5*i.ent, fines=i.fines, don=i.don, other=i.dvo+i.ctx+i.vat+i.ftx, nb=i.nb+i.exx, adj=i.oth||0;
   // MD 126 of 2023 Art 9(1): EBITDA starts from Taxable Income under Article 20 (so after exempt
   // income AND the add-backs), before this rule and Tax Loss relief, and is never below zero.
   // Art 8(2): above AED 12,000,000 the deduction is the HIGHER of AED 12,000,000 and 30% of EBITDA.
   // Until 30 Dec 2026 this used Accounting Income and 30% alone. Held to FTA guide CTGIDL1
   // Examples 20, 21 and 23 in verify_app.js.
-  const ebitda = Math.max(0, acc - div - part - oex + ent + fines + don + other + nb + i.ie - i.ii + i.da);
+  const ebitda = Math.max(0, acc - div - part - oex + ent + fines + don + other + nb + adj + i.ie - i.ii + i.da);
   const nie = Math.max(0, i.ie + i.icf - i.ii);
   const limit = !(yes(i.bank) || nie<=12000000);
   const cap = Math.max(12000000, 0.3*ebitda);
   const disallowed = limit ? Math.max(0,(i.ie-i.ii)-cap) : 0;
   const bfUsed = limit ? -Math.min(i.icf, Math.max(0, cap-(i.ie-i.ii))) : -i.icf;
-  const tiBefore = acc - div - part - oex + ent + fines + don + other + nb + disallowed + bfUsed;
+  const tiBefore = acc - div - part - oex + ent + fines + don + other + nb + adj + disallowed + bfUsed;
   const lossRelief = relief ? 0 : -Math.min(i.loss, Math.max(0, 0.75*tiBefore));
   const ti = relief ? 0 : Math.max(0, tiBefore + lossRelief);
   const band0 = qfzp ? 0 : Math.min(ti,375000);
   const std9 = qfzp ? 0 : 0.09*Math.max(0,ti-375000);
   const qf9 = qfzp ? 0.09*Math.max(0,ti-i.qi) : 0;
   const before = std9+qf9;
-  const ftc = -Math.min(i.ftc, before);
-  const tax = Math.max(0, before+ftc);
+  // Article 47(2): capped at the tax due on the foreign income itself. FTA guide CTGFSI1 Examples 10 to 12.
+  // fsi is that income, net. Left out, the figure given is taken as already capped.
+  const ftcCap = i.fsi>0 ? (ti>0 ? before*Math.min(1, i.fsi/ti) : 0) : before;
+  const ftc = -Math.min(i.ftc, ftcCap);
+  // Article 44(3): Cabinet credits come after the Foreign Tax Credit. CD 215 of 2025, non-refundable.
+  const rdc = -Math.min(i.rdc||0, before+ftc);
+  const tax = Math.max(0, before+ftc+rdc);
+  const rdCf = (i.rdc||0)+rdc;
   const lossCf = relief ? i.loss : i.loss + lossRelief + (tiBefore<0 ? -tiBefore : 0);
   const intCf = relief ? i.icf : i.icf + disallowed + bfUsed;
   const eff = i.acc>0 ? tax/i.acc : 0;
-  return {eligible, relief, deminimis, qfzp, ebitda, nie, limit, disallowed, bfUsed, tiBefore, lossRelief, ti, band0, std9, qf9, before, ftc, tax, lossCf, intCf, eff,
-    steps:[["Accounting Income",acc,"Article 20(2)"],["Less: exempt dividends from UAE residents",-div,"Article 22(1)"],["Less: Participation Exemption income",-part,"Article 23"],["Less: other exempt income",-oex,"Articles 22, 24"],["Add: non-deductible entertainment (50%)",ent,"Article 32(1)"],["Add: fines and penalties",fines,"Article 33(2)"],["Add: non-qualifying donations",don,"Article 33(1)"],["Add: dividends to owners, Corporate Tax, recoverable VAT, foreign tax",other,"Article 33(4), (6), (7), (8)"],["Add: expenditure not for the Business or for Exempt Income",nb,"Article 28(2)"],["Add: Net Interest Expenditure disallowed this period",disallowed,"Article 30(1); MD 126/2023 Art 8: the higher of AED 12,000,000 and 30% of EBITDA is deductible"],["Less: brought-forward interest now deductible",bfUsed,"Article 30(4)"],["Taxable Income before Tax Loss relief",tiBefore,"Article 20(2)"],["Less: Tax Loss relief",lossRelief,"Article 37(2): at most 75%"],["Taxable Income",ti,relief?"Article 21: nil under Small Business Relief":"Article 20"],["Standard: 0% band",band0,"Cabinet Decision 116 of 2022"],["Standard: 9% on the excess",std9,"Article 3(1)(b)"],["QFZP: 9% on non-qualifying Taxable Income",qf9,"Article 3(2)"],["Less: Foreign Tax Credit",ftc,"Article 47(2)"],["Corporate Tax Payable",tax,"Article 48"]]};
+  return {eligible, relief, deminimis, qfzp, ebitda, nie, limit, disallowed, bfUsed, tiBefore, lossRelief, ti, band0, std9, qf9, before, ftc, rdc, tax, rdCf, lossCf, intCf, eff,
+    steps:[["Accounting Income",acc,"Article 20(2)"],["Less: exempt dividends from UAE residents",-div,"Article 22(1)"],["Less: Participation Exemption income",-part,"Article 23"],["Less: other exempt income",-oex,"Articles 22, 24"],["Add: non-deductible entertainment (50%)",ent,"Article 32(1)"],["Add: fines and penalties",fines,"Article 33(2)"],["Add: non-qualifying donations",don,"Article 33(1)"],["Add: dividends to owners, Corporate Tax, recoverable VAT, foreign tax",other,"Article 33(4), (6), (7), (8)"],["Add: expenditure not for the Business or for Exempt Income",nb,"Article 28(2)"],["Add or less: other adjustments",adj,"Articles 20(3), 26, 27, 34 and 61"],["Add: Net Interest Expenditure disallowed this period",disallowed,"Article 30(1); MD 126/2023 Art 8: the higher of AED 12,000,000 and 30% of EBITDA is deductible"],["Less: brought-forward interest now deductible",bfUsed,"Article 30(4)"],["Taxable Income before Tax Loss relief",tiBefore,"Article 20(2)"],["Less: Tax Loss relief",lossRelief,"Article 37(2): at most 75%"],["Taxable Income",ti,relief?"Article 21: nil under Small Business Relief":"Article 20"],["Standard: 0% band",band0,"Cabinet Decision 116 of 2022"],["Standard: 9% on the excess",std9,"Article 3(1)(b)"],["QFZP: 9% on non-qualifying Taxable Income",qf9,"Article 3(2)"],["Less: Foreign Tax Credit",ftc,"Article 47(2)"],["Less: R&D Tax Credit",rdc,"Article 44(3); CD 215 of 2025"],["Corporate Tax Payable",tax,"Article 48"]]};
 }
 // ---------------------------------------------------------------------------------------------
 // FILING DATE AND THE PENALTY ALREADY RUNNING.
