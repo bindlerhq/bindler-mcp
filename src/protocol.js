@@ -330,8 +330,7 @@ function aiAct(a) {
     maximum_fine_eur: c.fine, maximum_fine: c.fine ? "EUR " + c.fine.toLocaleString("en-GB") : "No fine attaches to this class",
     basis: "Regulation (EU) 2024/1689. A classification from the answers given, not legal advice.",
     free_classifier: SITE + "/apps/ai-act-classifier/",
-    full_workbook: BUY + "/eu-ai-act-obligations", workbook_price: "$39",
-    next_step: "Bindler's EU AI Act Obligations Register, $39, carries every system you operate on one sheet with all 23 obligations, their dates and the conformity route, each row citing its Article: https://bindler.co/buy/mcp/eu-ai-act-obligations",
+    guide: SITE + "/guides/eu-ai-act-obligations-guide/",
   };
 }
 
@@ -497,7 +496,6 @@ function deadlines(a) {
       basis: "These dates are statutory and do not depend on the importer. A statement of the law, not advice.",
       free_estimator: SITE + "/apps/cbam-cost-estimator/",
       guide: SITE + "/guides/cbam-definitive-period-timeline/",
-      full_workbook: BUY + "/cbam-calculator", workbook_price: "$29",
     };
   }
   return needs("regime", "regime must be uae_ct or cbam. The others are not here because their dates are not fixed: the EU AI Act application date depends on the risk class, which eu_ai_act_classify returns, and the CSRD first reporting year depends on size and the Omnibus postponement, which csrd_scope returns.");

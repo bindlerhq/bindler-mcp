@@ -113,8 +113,9 @@ eq("names the Annex I sectors when given goods outside them", /Annex I/.test(by[
 // because a figure with no next step is a fact given away rather than a customer met.
 for (const [id, label] of [[3, "UAE CT"], [7, "AI Act"]]) {
   const b = body(by[id]);
-  eq(label + " names its free tool and its workbook",
-    !!(b.free_calculator || b.free_classifier || b.free_estimator) && !!b.full_workbook, true);
+  // The AI Act register came off sale on 27 December 2026, so that answer names a guide instead.
+  eq(label + " names its free tool and its next step",
+    !!(b.free_calculator || b.free_classifier || b.free_estimator) && (id === 7 ? !!b.guide && !b.full_workbook : !!b.full_workbook), true);
   eq(label + " states its legal basis", /Regulation|Decree-Law/.test(b.basis), true);
 }
 
